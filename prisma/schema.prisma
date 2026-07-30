@@ -1,0 +1,485 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+  GUEST_MANAGER
+  BILLING
+}
+
+enum Plan {
+  FREE
+  STARTER
+  PRO
+  BUSINESS
+  ENTERPRISE
+}
+
+enum InvitationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  SCHEDULED
+}
+
+enum RSVPStatus {
+  ACCEPTED
+  DECLINED
+  MAYBE
+  PENDING
+}
+
+enum TemplateTier {
+  FREE
+  PREMIUM
+  COMMUNITY
+  ENTERPRISE
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  WHATSAPP
+  TELEGRAM
+}
+
+model User {
+  id              String             @id @default(cuid())
+  name            String?
+  email           String             @unique
+  emailVerified   DateTime?
+  image           String?
+  passwordHash    String?
+  locale          String             @default("en")
+  timezone        String             @default("UTC")
+  mfaEnabled      Boolean            @default(false)
+  mfaSecret       String?
+  onboardingDone  Boolean            @default(false)
+  marketingOptIn  Boolean            @default(false)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  accounts        Account[]
+  sessions        Session[]
+  memberships     Membership[]
+  invitations     Invitation[]        @relation("InvitationOwner")
+  templates       Template[]          @relation("TemplateCreator")
+  favorites       Favorite[]
+  auditLogs       AuditLog[]
+  supportTickets  SupportTicket[]
+  notifications   Notification[]
+  affiliate       Affiliate?
+  referrals       Referral[]          @relation("ReferralOwner")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Organization {
+  id                String        @id @default(cuid())
+  name              String
+  slug              String        @unique
+  plan              Plan          @default(FREE)
+  logoUrl           String?
+  primaryColor      String        @default("#6C5CE7")
+  whiteLabelDomain  String?       @unique
+  stripeCustomerId  String?       @unique
+  stripeSubId       String?       @unique
+  trialEndsAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  memberships       Membership[]
+  invitations       Invitation[]
+  templates         Template[]
+  guests            Guest[]
+  folders           Folder[]
+  coupons           Coupon[]
+  supportTickets    SupportTicket[]
+  featureFlags      FeatureFlag[]
+  auditLogs         AuditLog[]
+  subscriptions     Subscription[]
+  invoices          Invoice[]
+}
+
+model Membership {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  role           Role         @default(VIEWER)
+  createdAt      DateTime     @default(now())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, role])
+}
+
+model Folder {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  color          String       @default("#6C5CE7")
+  parentId       String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitations    Invitation[]
+
+  @@index([organizationId])
+}
+
+model Invitation {
+  id              String             @id @default(cuid())
+  ownerId         String
+  organizationId  String?
+  folderId        String?
+  templateId      String?
+  title           String
+  slug            String             @unique
+  eventType       String
+  description     String             @db.Text
+  venueName       String?
+  venueAddress    String?
+  latitude        Float?
+  longitude       Float?
+  startsAt        DateTime
+  endsAt          DateTime?
+  timezone        String             @default("UTC")
+  dressCode       String?
+  rsvpDeadline    DateTime?
+  language        String             @default("en")
+  status          InvitationStatus   @default(DRAFT)
+  passwordHash    String?
+  allowPlusOnes   Boolean            @default(true)
+  personalized    Boolean            @default(true)
+  oneTimeLinks    Boolean            @default(false)
+  expiresAt       DateTime?
+  design          Json
+  aiBrief         Json?
+  seoTitle        String?
+  seoDescription  String?
+  musicUrl        String?
+  voiceUrl        String?
+  videoUrl        String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  owner           User               @relation("InvitationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  organization    Organization?      @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  folder          Folder?            @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  template        Template?          @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  guests          Guest[]
+  rsvps           RSVP[]
+  analytics       AnalyticsEvent[]
+  versions        Version[]
+  guestbook       GuestbookEntry[]
+  reminders       Reminder[]
+  seatingPlans    SeatingPlan[]
+
+  @@index([ownerId, status])
+  @@index([organizationId])
+  @@index([eventType])
+}
+
+model Template {
+  id             String        @id @default(cuid())
+  creatorId      String?
+  organizationId String?
+  name           String
+  slug           String        @unique
+  category       String
+  tags           String[]
+  tier           TemplateTier  @default(FREE)
+  rating         Float         @default(4.8)
+  usageCount     Int           @default(0)
+  previewUrl     String?
+  design         Json
+  isPublished    Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  creator        User?         @relation("TemplateCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  favorites      Favorite[]
+  invitations    Invitation[]
+
+  @@index([category, tier])
+  @@index([tags])
+}
+
+model Favorite {
+  id         String   @id @default(cuid())
+  userId     String
+  templateId String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template   Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, templateId])
+}
+
+model Guest {
+  id             String       @id @default(cuid())
+  organizationId String?
+  invitationId   String
+  name           String
+  email          String?
+  phone          String?
+  groupName      String?
+  personalizedUrl String      @unique
+  qrCodePayload  String       @unique
+  tags           String[]
+  plusOneLimit   Int          @default(0)
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  invitation     Invitation   @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  rsvps          RSVP[]
+  guestbook      GuestbookEntry[]
+
+  @@index([invitationId])
+  @@index([email])
+}
+
+model RSVP {
+  id              String      @id @default(cuid())
+  invitationId    String
+  guestId         String?
+  status          RSVPStatus  @default(PENDING)
+  attendeeCount   Int         @default(1)
+  mealPreference  String?
+  transportation  String?
+  accommodation   String?
+  answers         Json?
+  specialRequests String?
+  ipHash          String?
+  userAgent       String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  invitation      Invitation  @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  guest           Guest?      @relation(fields: [guestId], references: [id], onDelete: SetNull)
+
+  @@index([invitationId, status])
+}
+
+model AnalyticsEvent {
+  id            String      @id @default(cuid())
+  invitationId  String
+  guestId       String?
+  type          String
+  durationMs    Int?
+  country       String?
+  city          String?
+  referrer      String?
+  device        String?
+  browser       String?
+  os            String?
+  ipHash        String?
+  metadata      Json?
+  createdAt     DateTime    @default(now())
+  invitation    Invitation  @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([invitationId, type, createdAt])
+}
+
+model GuestbookEntry {
+  id           String      @id @default(cuid())
+  invitationId String
+  guestId      String?
+  authorName   String
+  message      String?     @db.Text
+  mediaUrl     String?
+  mediaType    String?
+  reaction     String?
+  approved     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  invitation   Invitation  @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  guest        Guest?      @relation(fields: [guestId], references: [id], onDelete: SetNull)
+
+  @@index([invitationId, approved])
+}
+
+model Version {
+  id           String      @id @default(cuid())
+  invitationId String
+  label        String
+  design       Json
+  createdById  String?
+  createdAt    DateTime    @default(now())
+  invitation   Invitation  @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([invitationId])
+}
+
+model SeatingPlan {
+  id           String      @id @default(cuid())
+  invitationId String
+  name         String
+  tables       Json
+  score        Float       @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  invitation   Invitation  @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+}
+
+model Reminder {
+  id           String              @id @default(cuid())
+  invitationId String
+  channel      NotificationChannel
+  sendAt       DateTime
+  template     String
+  sentAt       DateTime?
+  status       String              @default("queued")
+  metadata     Json?
+  invitation   Invitation          @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([sendAt, status])
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  channel   NotificationChannel
+  title     String
+  body      String
+  readAt    DateTime?
+  metadata  Json?
+  createdAt DateTime            @default(now())
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id             String       @id @default(cuid())
+  organizationId String
+  stripeSubId    String?      @unique
+  plan           Plan
+  status         String
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean  @default(false)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Invoice {
+  id             String       @id @default(cuid())
+  organizationId String
+  stripeInvoiceId String?     @unique
+  amountCents     Int
+  currency        String      @default("usd")
+  status          String
+  hostedUrl       String?
+  createdAt       DateTime    @default(now())
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Coupon {
+  id             String       @id @default(cuid())
+  organizationId String?
+  code           String       @unique
+  percentOff     Int?
+  amountOffCents Int?
+  currency       String?      @default("usd")
+  maxRedemptions Int?
+  redeemed       Int          @default(0)
+  expiresAt      DateTime?
+  active         Boolean      @default(true)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Affiliate {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  code        String    @unique
+  ratePercent Int       @default(20)
+  balanceCents Int      @default(0)
+  createdAt   DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Referral {
+  id          String   @id @default(cuid())
+  ownerId     String
+  email       String
+  status      String   @default("invited")
+  rewardCents Int      @default(0)
+  createdAt   DateTime @default(now())
+  owner       User     @relation("ReferralOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+}
+
+model SupportTicket {
+  id             String        @id @default(cuid())
+  userId         String?
+  organizationId String?
+  subject        String
+  status         String        @default("open")
+  priority       String        @default("normal")
+  messages       Json
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+}
+
+model FeatureFlag {
+  id             String        @id @default(cuid())
+  organizationId String?
+  key            String
+  enabled        Boolean       @default(false)
+  rollout        Int           @default(0)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+}
+
+model AuditLog {
+  id             String        @id @default(cuid())
+  userId         String?
+  organizationId String?
+  action         String
+  target         String
+  metadata       Json?
+  ipHash         String?
+  createdAt      DateTime      @default(now())
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+}
