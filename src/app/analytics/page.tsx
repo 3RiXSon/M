@@ -1,0 +1,6 @@
+import { BarChart3, Clock, Globe2, Smartphone } from "lucide-react";
+import { AppShell } from "@/components/dashboard/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+
+export default function AnalyticsPage() { const rows = [["Opens", "18,420"], ["RSVP conversion", "68%"], ["Avg viewing duration", "01:42"], ["Top country", "United States"]]; return <AppShell><Badge>Analytics</Badge><h1 className="mt-3 font-display text-4xl">Invitation performance dashboard</h1><div className="mt-8 grid gap-4 md:grid-cols-4">{rows.map(([label, value], i) => { const Icon = [BarChart3, Smartphone, Clock, Globe2][i]; return <Card key={label}><Icon className="mb-4 size-5 text-aurora" /><p className="text-sm text-ink/50 dark:text-white/50">{label}</p><p className="font-display text-3xl">{value}</p></Card>; })}</div><Card className="mt-8"><h2 className="text-xl font-semibold">Tracked dimensions</h2><p className="mt-3 text-ink/60 dark:text-white/60">Opens, views, shares, RSVPs, viewing duration, device, browser, OS, country, city, and referral source are stored in AnalyticsEvent with privacy-preserving IP hashing.</p><div className="mt-6 h-64 rounded-3xl bg-[linear-gradient(135deg,rgba(108,92,231,.25),rgba(233,167,177,.25))]" /></Card></AppShell>; }
